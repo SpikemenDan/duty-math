@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Spreadsheets can hold real names, so none are committed.
+# Recreate the sample with: python examples/make_sample.py
+*.xlsx
