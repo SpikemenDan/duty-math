@@ -19,6 +19,7 @@
 <header class="sky">
   <nav>
     <a class="brand" href="./"><img src="favicon.svg" alt="" width="34" height="34">Duty Math</a>
+    <a href="#verdict">Pick order</a>
     <a href="#formats">Formats</a>
     <a href="#people">Results</a>
     <a href="https://github.com/SpikemenDan/duty-math">GitHub</a>
@@ -56,7 +57,7 @@
       <label>On their turn, people take
         <select id="prefer"><option value="easy">the easiest night left</option><option value="points">the night worth the most points</option></select>
       </label>
-      <button type="button" id="more">Nights, points and names</button>
+      <button type="button" id="more">Nights and points</button>
     </section>
 
     <section class="hall" aria-label="Duty nights">
@@ -72,13 +73,19 @@
 </header>
 
 <main>
-  <section class="band verdict">
-    <div>
+  <section class="band verdict" id="verdict">
+    <div class="order">
+      <label for="names">This year's pick order</label>
+      <textarea id="names" rows="9" aria-describedby="orderHint"></textarea>
+      <p id="orderHint">First pick on top, one name per line. Until you change it, this is just the order your sheet lists people.</p>
+      <button type="button" class="main" id="useOrder">Show who wins</button>
+    </div>
+    <div class="answer">
       <h2 id="bestTitle"></h2>
       <p id="bestText"></p>
       <p id="warn" class="warn" hidden></p>
+      <div id="spots" class="spots"></div>
     </div>
-    <div id="spots" class="spots"></div>
   </section>
 
   <section class="band formats" id="formats">
@@ -116,7 +123,7 @@
 
 <dialog id="settings" aria-labelledby="settingsTitle">
   <form method="dialog">
-    <h2 id="settingsTitle">Nights, points and names</h2>
+    <h2 id="settingsTitle">Nights and points</h2>
     <fieldset><legend>Nights in the draft, and points for each</legend><div id="weekdays"></div></fieldset>
     <fieldset class="ranges">
       <legend>Make certain dates worth more</legend>
@@ -128,7 +135,6 @@
       <button type="button" id="addRange">Set points</button>
       <ul id="ranges"></ul>
     </fieldset>
-    <label>Names in pick order, one per line <textarea id="names" rows="8"></textarea></label>
     <button class="main">Done</button>
   </form>
 </dialog>

@@ -13,6 +13,7 @@ Upload an Excel duty schedule and the site drafts it pick by pick, lighting up a
 - **Points instead of days**: make hard nights worth more and give everyone a points target
 - The points for any weekday, date, or range of dates
 - Which nights are drafted and which are assigned ahead of time
+- The pick order: type this year's names and it tells you who gets the best deal
 
 ## Spreadsheets it reads
 

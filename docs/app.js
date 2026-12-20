@@ -132,6 +132,7 @@ function update() {
   if (focusSpot >= n) focusSpot = null;
   shown = current.picks.length;
   $("n").value = n;
+  $("names").value = state.people.join("\n");
   drawBuilding();
   drawSpots();
   drawFormats();
@@ -145,7 +146,7 @@ function drawBuilding() {
   const visible = state.schedule.days.filter((d) => state.drafted.has(weekday(d.date)));
   $("scrub").max = current.picks.length;
   if (!visible.length) {
-    building.replaceChildren(el("p", { textContent: "No nights in the draft. Turn some on under Nights, points and names." }));
+    building.replaceChildren(el("p", { textContent: "No nights in the draft. Turn some on under Nights and points." }));
     return light();
   }
 
@@ -248,6 +249,7 @@ function drawSpots() {
   const unit = byNights ? "night" : "point";
   const n = values.length, most = Math.max(...values), top = Math.max(most, 1);
   const spots = best.map((p) => p + 1), name = LABELS[format()];
+  const who = (i) => state.people[i - 1]; // i is a 1-based spot
 
   let title, body;
   if (!days.length) {
@@ -257,14 +259,15 @@ function drawSpots() {
     title = "Every spot is equally good";
     body = `With ${name}, everyone carries ${count(values[0], unit)}.`;
   } else {
-    title = spots.length === 1 ? `Spot ${spots[0]} gets the best deal`
-      : spots.length <= 5 ? `Spots ${list(spots)} get the best deal`
-        : `${spots.length} of ${n} spots tie for the best deal`;
+    title = spots.length === 1 ? `${who(spots[0])} gets the best deal`
+      : spots.length <= 4 ? `${list(spots.map(who))} get the best deal`
+        : `${spots.length} of ${n} RAs tie for the best deal`;
     const heavy = values.flatMap((v, i) => (v === most ? [i + 1] : []));
     body = values[best[0]] === most
       ? `With ${name}, everyone takes ${count(most, unit)}, but the best spots reach their points with the least extra.`
-      : `With ${name}, the best spots carry ${count(values[best[0]], unit)}. The heaviest load is ${count(most, unit)}, at ${
-        heavy.length > 5 ? `${heavy.length} spots` : `${heavy.length > 1 ? "spots" : "spot"} ${list(heavy)}`}.`;
+      : `With ${name}, the best deal is ${count(values[best[0]], unit)}: ${
+        list(spots.map((i) => `${who(i)} (spot ${i})`))}. The heaviest load is ${count(most, unit)}: ${
+        heavy.length > 5 ? `${heavy.length} people` : list(heavy.map((i) => `${who(i)} (spot ${i})`))}.`;
   }
   $("bestTitle").textContent = title;
   $("bestText").textContent = body;
@@ -431,7 +434,6 @@ $("more").onclick = () => {
     pts.oninput = () => { state.weekdayPoints[w] = Math.max(0, Number(pts.value) || 0); };
     return el("div", {}, el("label", {}, box, SHORT[w]), pts);
   }));
-  $("names").value = state.people.join("\n");
   drawRanges();
   $("settings").showModal();
 };
@@ -459,10 +461,23 @@ $("addRange").onclick = () => {
 };
 
 $("settings").onclose = () => {
-  const names = [...new Set($("names").value.split("\n").map((s) => s.trim()).filter(Boolean))];
-  if (names.length) state.people = names.slice(0, 60);
   update();
   describe();
+};
+
+// ---------- pick order ----------
+
+/** One name per line, or one comma-separated line. Drops "1." style numbering. */
+function readOrder(text) {
+  const parts = text.trim().includes("\n") ? text.split("\n") : text.split(",");
+  return [...new Set(parts.map((s) => s.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean))].slice(0, 60);
+}
+
+$("useOrder").onclick = () => {
+  const names = readOrder($("names").value);
+  if (names.length) state.people = names;
+  focusSpot = null;
+  update();
 };
 
 // ---------- one night ----------
