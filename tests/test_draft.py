@@ -38,9 +38,9 @@ def test_pick_order_rejects_bad_input():
         pick_order(0, 3, "snake")
 
 
-def test_takes_highest_points_then_earliest_date():
+def test_prefer_points_takes_highest_then_earliest():
     days = make_days(1, 2, 3, 2)
-    picks = simulate(["A", "B"], list(reversed(days)), "snake")
+    picks = simulate(["A", "B"], list(reversed(days)), "snake", prefer="points")
     assert [(p.person, p.day) for p in picks] == [
         ("A", days[2]), ("B", days[1]), ("B", days[3]), ("A", days[0]),
     ]
@@ -56,12 +56,12 @@ def test_every_day_assigned_once(fmt):
 def test_totals_and_gap():
     people = ["A", "B"]
     result = totals(people, simulate(people, make_days(4, 3, 2, 1), "straight"))
-    assert result == {"A": 6, "B": 4}
+    assert result == {"A": 4, "B": 6}
     assert gap(result) == 2
 
 
 def test_person_without_days_counts_as_zero():
-    assert position_table(3, make_days(2, 1), "snake") == {1: 2, 2: 1, 3: 0}
+    assert position_table(3, make_days(2, 1), "snake") == {1: 1, 2: 2, 3: 0}
 
 
 def test_best_positions_includes_ties():
@@ -72,3 +72,29 @@ def test_best_positions_includes_ties():
 def test_duplicate_names_rejected():
     with pytest.raises(ValueError, match="unique"):
         simulate(["A", "A"], make_days(1, 1), "snake")
+
+
+def test_easy_picks_take_fewest_points_then_earliest():
+    days = make_days(2, 1, 3, 1)
+    picks = simulate(["A", "B"], days, "snake")
+    assert [(p.person, p.day) for p in picks] == [
+        ("A", days[1]), ("B", days[3]), ("B", days[0]), ("A", days[2]),
+    ]
+
+
+def test_each_stops_and_leaves_the_hardest_days_open():
+    picks = simulate(["A", "B"], make_days(1, 1, 5), "snake", each=1)
+    assert [p.day.points for p in picks] == [1, 1]
+
+
+def test_quota_lets_hard_days_mean_fewer_shifts():
+    days = make_days(4, 2, 2, 1, 1)
+    rules = {"quota": 4, "prefer": "points"}
+    picks = simulate(["A", "B"], days, "snake", **rules)
+    assert [p.person for p in picks] == ["A", "B", "B"]
+    assert best_positions(2, days, "snake", **rules) == [1]
+
+
+def test_best_spot_must_reach_the_quota():
+    rules = {"quota": 4, "prefer": "points"}
+    assert best_positions(2, make_days(4, 3), "straight", **rules) == [1]

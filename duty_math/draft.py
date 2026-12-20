@@ -1,6 +1,7 @@
 """Draft formats and the simulation. Pure functions only: no file or console I/O.
 
-The greedy pick model in `simulate` is a stand-in until the real rules are known.
+Points say how hard a day is. docs/engine.js is the website's copy of this model;
+tests/test_parity.py checks that the two agree, so change them together.
 """
 
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ class Day:
 @dataclass(frozen=True)
 class Pick:
     number: int  # 1-based, in the order picks happen
-    person: str
+    person: object
     day: Day
 
 
@@ -49,30 +50,53 @@ FORMATS = {
 }
 
 
-def pick_order(n, picks, fmt):
-    """Return the 0-based position that makes each of `picks` picks."""
+def position_at(n, turn, fmt):
+    """Return the 0-based position whose go it is on a 0-based turn."""
     if n < 1:
         raise ValueError("need at least one person")
     if fmt not in FORMATS:
         raise ValueError(f"unknown format {fmt!r}; choose from {', '.join(FORMATS)}")
-    order = []
-    for i in range(picks):
-        rnd, slot = divmod(i, n)
-        order.append(n - 1 - slot if FORMATS[fmt](rnd) else slot)
-    return order
+    rnd, slot = divmod(turn, n)
+    return n - 1 - slot if FORMATS[fmt](rnd) else slot
 
 
-def simulate(people, days, fmt):
-    """Draft every day. Each turn takes the highest-point open day, earliest on ties."""
+def pick_order(n, picks, fmt):
+    """Return the 0-based position that makes each of `picks` picks."""
+    return [position_at(n, i, fmt) for i in range(picks)]
+
+
+def simulate(people, days, fmt, each=None, quota=None, prefer="easy"):
+    """Run the draft and return the picks.
+
+    Each turn takes one open day: the fewest points with prefer="easy", the most
+    with prefer="points". Ties go to the earliest date. People stop once they have
+    `each` days or `quota` points; with neither, every day is drafted.
+    """
     if len(set(people)) != len(people):
         raise ValueError("names must be unique")
-    # Everyone values days the same way, so greedy picking just walks this list.
-    ranked = sorted(days, key=lambda d: (-d.points, d.date))
-    order = pick_order(len(people), len(ranked), fmt)
-    return [
-        Pick(i, people[pos], day)
-        for i, (pos, day) in enumerate(zip(order, ranked), start=1)
-    ]
+    if prefer not in ("easy", "points"):
+        raise ValueError('prefer must be "easy" or "points"')
+    sign = 1 if prefer == "easy" else -1
+    ranked = sorted(days, key=lambda d: (sign * d.points, d.date))
+    n = len(people)
+    count, points = [0] * n, [0] * n
+
+    def done(pos):
+        return (each is not None and count[pos] >= each) or (
+            quota is not None and points[pos] >= quota
+        )
+
+    picks, turn = [], 0
+    while len(picks) < len(ranked) and not all(map(done, range(n))):
+        pos = position_at(n, turn, fmt)
+        turn += 1
+        if done(pos):
+            continue
+        day = ranked[len(picks)]
+        count[pos] += 1
+        points[pos] += day.points
+        picks.append(Pick(len(picks) + 1, people[pos], day))
+    return picks
 
 
 def totals(people, picks):
@@ -83,19 +107,41 @@ def totals(people, picks):
     return result
 
 
+def shift_counts(people, picks):
+    """Return {person: number of days}, in pick order."""
+    result = {person: 0 for person in people}
+    for pick in picks:
+        result[pick.person] += 1
+    return result
+
+
 def gap(person_totals):
     """Max total minus min total. Lower is fairer."""
     return max(person_totals.values()) - min(person_totals.values())
 
 
-def position_table(n, days, fmt):
+def position_table(n, days, fmt, **rules):
     """Return {1-based pick position: points}."""
     positions = list(range(1, n + 1))
-    return totals(positions, simulate(positions, days, fmt))
+    return totals(positions, simulate(positions, days, fmt, **rules))
 
 
-def best_positions(n, days, fmt):
-    """Return every 1-based position tied for the most points."""
-    table = position_table(n, days, fmt)
-    top = max(table.values())
-    return [pos for pos, points in table.items() if points == top]
+def best_positions(n, days, fmt, **rules):
+    """Return every 1-based position tied for the lightest load.
+
+    Normally that is the fewest points. With a quota everyone needs the same points,
+    so it is the fewest days among those who reached it, then the fewest points.
+    """
+    positions = list(range(1, n + 1))
+    picks = simulate(positions, days, fmt, **rules)
+    points = totals(positions, picks)
+    quota = rules.get("quota")
+    if quota is None:
+        load = points
+    else:
+        counts = shift_counts(positions, picks)
+        load = {
+            p: (points[p] < quota, counts[p], points[p]) for p in positions
+        }
+    low = min(load.values())
+    return [p for p in positions if load[p] == low]

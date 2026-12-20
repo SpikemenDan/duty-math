@@ -77,10 +77,10 @@ def test_results_workbook(tmp_path):
     book = load_workbook(out)
     assert book.sheetnames == ["Assignments", "Totals"]
     assert list(book["Assignments"].values)[1:] == [
-        (datetime(2027, 1, 11), "Mon", 1, "B", 2),
-        (datetime(2027, 1, 15), "Fri", 2, "A", 1),
+        (datetime(2027, 1, 11), "Mon", 1, "A", 1),
+        (datetime(2027, 1, 15), "Fri", 2, "B", 2),
     ]
-    assert list(book["Totals"].values)[1:] == [(1, "A", 1, 2), (2, "B", 1, 1)]
+    assert list(book["Totals"].values)[1:] == [(1, "A", 1, 1), (2, "B", 1, 2)]
 
 
 def test_cli(sample, tmp_path, capsys):
