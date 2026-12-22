@@ -3,9 +3,9 @@
 <p align="center">Which duty draft spot is best, and which pick order is fairest?<br>
 <b><a href="https://spikemendan.github.io/duty-math/">Open the website</a></b></p>
 
-<a href="https://spikemendan.github.io/duty-math/"><img src="docs/screenshot.jpg" alt="Duty Math drafting a made-up semester: each lit window is a night, numbered by draft spot"></a>
+<a href="https://spikemendan.github.io/duty-math/"><img src="docs/screenshot.jpg" alt="Duty Math drafting a made-up semester: each square is a night, numbered by draft spot"></a>
 
-Upload an Excel duty schedule and the site drafts it pick by pick, lighting up a residence hall one night at a time. It shows the best spots, compares four pick orders, and gives you the results as an Excel file. Your spreadsheet is read in your browser and is never uploaded.
+Upload an Excel duty schedule and the site drafts it pick by pick. It shows the best spots, compares four pick orders, and gives you the results as an Excel file. Your spreadsheet is read in your browser and is never uploaded.
 
 ## What you can change
 

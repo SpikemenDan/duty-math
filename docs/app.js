@@ -7,7 +7,6 @@ const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKEND = [4, 5, 6]; // Thursday to Saturday, the nights usually drafted
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const color = (i) => `hsl(${(i * 137.5 + 14) % 360} 82% ${i % 2 ? 76 : 67}%)`;
 const pretty = (date, opts = { weekday: "short", month: "short", day: "numeric" }) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
 const addDays = (date, k) =>
@@ -40,7 +39,8 @@ const state = {
 };
 let current = null; // latest simulation
 let shown = 0; // picks currently lit
-let focusSpot = null; // spot highlighted in the building
+let focusSpot = null; // spot chosen in the list
+let hoverSpot = null; // spot under the pointer
 let timer = null;
 
 function sampleSchedule() {
@@ -97,7 +97,7 @@ const pool = () =>
 
 // ---------- simulate ----------
 
-const format = () => document.querySelector("[name=fmt]:checked").value;
+const format = () => $("fmt").value;
 
 function rules() {
   const need = Number($("need").value) || 1;
@@ -133,20 +133,20 @@ function update() {
   shown = current.picks.length;
   $("n").value = n;
   $("names").value = state.people.join("\n");
-  drawBuilding();
-  drawSpots();
+  hoverSpot = null;
+  drawResult();
+  drawRoster();
   drawFormats();
-  drawRows();
 }
 
-// ---------- the building ----------
+// ---------- the roster ----------
 
-function drawBuilding() {
-  const building = $("building");
+function drawRoster() {
+  const roster = $("roster");
   const visible = state.schedule.days.filter((d) => state.drafted.has(weekday(d.date)));
   $("scrub").max = current.picks.length;
   if (!visible.length) {
-    building.replaceChildren(el("p", { textContent: "No nights in the draft. Turn some on under Nights and points." }));
+    roster.replaceChildren();
     return light();
   }
 
@@ -154,70 +154,83 @@ function drawBuilding() {
   const weekOf = (d) => Math.floor((Date.parse(d) - Date.parse(sunday)) / (7 * 864e5));
   const cols = weekOf(visible.at(-1).date) + 1;
   const floors = [...state.drafted].sort();
+  const at = (row, col) => ({ "grid-row": row, "grid-column": col });
 
-  const wall = el("div", { className: "wall" });
-  floors.forEach((w, f) =>
-    wall.append(el("b", { textContent: SHORT[w], style: { "grid-row": f + 1, "grid-column": 1 } })));
-  for (const d of visible) {
-    const win = el("button", {
-      type: "button",
-      className: "win",
-      style: { "grid-row": floors.indexOf(weekday(d.date)) + 1, "grid-column": weekOf(d.date) + 2 },
-    });
-    win.dataset.date = d.date;
-    wall.append(win);
-  }
-
-  const months = el("div", { className: "months" });
+  const cells = floors.map((w, f) => el("span", { textContent: SHORT[w], style: at(f + 2, 1) }));
   let last = "";
   for (let c = 0; c < cols; c++) {
     const month = pretty(addDays(sunday, c * 7 + 6), { month: "short" });
-    if (month !== last) months.append(el("span", { textContent: month, style: { "grid-column": c + 2 } }));
+    if (month !== last) cells.push(el("span", { textContent: month, style: at(1, c + 2) }));
     last = month;
   }
-  building.style.setProperty("--cols", cols);
-  building.style.setProperty("--floors", floors.length);
-  building.replaceChildren(el("div", { className: "roof" }), wall, months);
+  for (const d of visible) {
+    const night = el("button", {
+      type: "button",
+      className: "night",
+      style: at(floors.indexOf(weekday(d.date)) + 2, weekOf(d.date) + 2),
+    });
+    night.dataset.date = d.date;
+    cells.push(night);
+  }
+  roster.style.setProperty("--cols", cols);
+  roster.replaceChildren(...cells);
   light();
 }
 
 const picksByDate = () => new Map(current.picks.map((p, i) => [p.day.date, { ...p, i }]));
 
-/** Light the windows for the first `shown` picks. */
+/** Spots to highlight: the one pointed at, the one chosen, or the best few. */
+function marked() {
+  const one = hoverSpot ?? focusSpot;
+  if (one !== null) return [one];
+  return current.best.length <= 3 ? current.best : [];
+}
+
+/** Show the first `shown` picks. */
 function light() {
   const picks = picksByDate(), total = current.picks.length;
-  const usual = Math.max(...state.weekdayPoints);
-  for (const win of document.querySelectorAll(".win")) {
-    const { date } = win.dataset, p = picks.get(date), points = pointsOf(date);
+  const usual = Math.max(...state.weekdayPoints), low = Math.min(...state.weekdayPoints);
+  const marks = marked();
+  for (const night of document.querySelectorAll(".night")) {
+    const { date } = night.dataset, p = picks.get(date), points = pointsOf(date);
     const off = state.taken.has(date);
-    const lit = p && p.i < shown;
+    const done = p && p.i < shown;
     const nobody = !off && !p && shown === total;
-    win.className = [
-      "win", off && "off", lit && "lit", nobody && "none", !off && points > usual && "hard",
-      p && p.i === shown - 1 && shown < total && "next",
-      focusSpot !== null && lit && p.position !== focusSpot && "dim",
+    const latest = p && p.i === shown - 1 && shown < total;
+    night.className = [
+      "night",
+      off ? "off" : nobody ? "none" : points > usual ? "hard" : points > low && "mid",
+      latest && "next",
+      (latest || (done && shown === total && marks.includes(p.position))) && "mark",
     ].filter(Boolean).join(" ");
-    win.style.setProperty("--c", p ? color(p.position) : "");
-    win.textContent = off ? "set" : lit ? p.position + 1 : nobody ? "?" : "";
-    const who = off ? "assigned ahead of time" : lit ? `spot ${p.position + 1}, ${state.people[p.position]}`
+    night.textContent = done ? p.position + 1 : nobody ? "?" : "";
+    const who = off ? "assigned ahead of time" : done ? `spot ${p.position + 1}, ${state.people[p.position]}`
       : nobody ? "nobody" : "still open";
-    win.title = `${pretty(date)}, ${count(points, "point")}, ${who}`;
-    win.setAttribute("aria-label", win.title);
+    night.title = `${pretty(date)}, ${count(points, "point")}, ${who}`;
+    night.setAttribute("aria-label", night.title);
+  }
+  for (const row of $("rows").querySelectorAll(".row")) {
+    const spot = Number(row.dataset.spot);
+    row.classList.toggle("on", spot === hoverSpot || spot === focusSpot);
+    row.setAttribute("aria-pressed", spot === focusSpot);
   }
   $("scrub").value = shown;
 
-  const pick = current.picks[shown - 1];
+  const pick = current.picks[shown - 1], one = hoverSpot ?? focusSpot;
   $("now").textContent = shown < total
-    ? (pick ? `Pick ${shown}: ${state.people[pick.position]} takes ${pretty(pick.day.date)}` : "The draft is about to start")
-    : focusSpot !== null
-      ? `${state.people[focusSpot]} in spot ${focusSpot + 1}: ${count(current.count[focusSpot], "night")}, ${count(current.points[focusSpot], "point")}`
-      : `${count(state.people.length, "RA")}, ${count(total, "night")} drafted`;
+    ? (pick ? `Pick ${shown}: ${state.people[pick.position]} takes ${pretty(pick.day.date)}` : "Ready to draft")
+    : !total ? "No nights in the draft. Turn some on under Set hard nights."
+      : one !== null
+        ? `${state.people[one]}, spot ${one + 1}: ${count(current.count[one], "night")}, ${count(current.points[one], "point")}`
+        : marks.length ? `Highlighted: ${list(marks.map((i) => state.people[i]))}, the best deal`
+          : `${count(total, "night")}, numbered by draft spot`;
 }
 
 function stop() {
   clearInterval(timer);
   timer = null;
-  $("play").textContent = "Replay draft";
+  $("play").classList.remove("on");
+  $("play").lastElementChild.textContent = "Replay";
 }
 
 function play() {
@@ -226,12 +239,13 @@ function play() {
   if (calm || !total) return;
   shown = 0;
   light();
-  $("play").textContent = "Skip to end";
+  $("play").classList.add("on");
+  $("play").lastElementChild.textContent = "Skip";
   timer = setInterval(() => {
     shown++;
     if (shown >= total) stop();
     light();
-  }, Math.max(45, Math.min(160, 6000 / total)));
+  }, Math.max(45, Math.min(160, 5000 / total)));
 }
 
 function showAll() {
@@ -240,34 +254,36 @@ function showAll() {
   light();
 }
 
+function point(spot) {
+  if (timer || spot === hoverSpot) return;
+  hoverSpot = spot;
+  light();
+}
+
 // ---------- results ----------
 
-function drawSpots() {
+function drawResult() {
   const { count: nights, points, best, rules: r, open, days } = current;
   const byNights = r.quota !== null;
   const values = byNights ? nights : points;
   const unit = byNights ? "night" : "point";
   const n = values.length, most = Math.max(...values), top = Math.max(most, 1);
-  const spots = best.map((p) => p + 1), name = LABELS[format()];
-  const who = (i) => state.people[i - 1]; // i is a 1-based spot
+  const people = (spots) => (spots.length > 4 ? `${spots.length} people` : list(spots.map((i) => state.people[i])));
+  const heavy = values.flatMap((v, i) => (v === most ? [i] : []));
 
   let title, body;
   if (!days.length) {
     title = "No nights to draft";
     body = "";
-  } else if (spots.length === n) {
+  } else if (best.length === n) {
     title = "Every spot is equally good";
-    body = `With ${name}, everyone carries ${count(values[0], unit)}.`;
+    body = `Everyone carries ${count(values[0], unit)}.`;
   } else {
-    title = spots.length === 1 ? `${who(spots[0])} gets the best deal`
-      : spots.length <= 4 ? `${list(spots.map(who))} get the best deal`
-        : `${spots.length} of ${n} RAs tie for the best deal`;
-    const heavy = values.flatMap((v, i) => (v === most ? [i + 1] : []));
+    title = best.length <= 4 ? `${people(best)} ${best.length > 1 ? "get" : "gets"} the best deal`
+      : `${best.length} of ${n} RAs tie for the best deal`;
     body = values[best[0]] === most
-      ? `With ${name}, everyone takes ${count(most, unit)}, but the best spots reach their points with the least extra.`
-      : `With ${name}, the best deal is ${count(values[best[0]], unit)}: ${
-        list(spots.map((i) => `${who(i)} (spot ${i})`))}. The heaviest load is ${count(most, unit)}: ${
-        heavy.length > 5 ? `${heavy.length} people` : list(heavy.map((i) => `${who(i)} (spot ${i})`))}.`;
+      ? `Everyone takes ${count(most, unit)}, but the best spots reach their points with the least extra.`
+      : `That's ${count(values[best[0]], unit)}. The most is ${count(most, unit)}, for ${people(heavy)}.`;
   }
   $("bestTitle").textContent = title;
   $("bestText").textContent = body;
@@ -282,60 +298,63 @@ function drawSpots() {
   $("warn").hidden = !notes.length;
   $("warn").textContent = notes.join(" ");
 
-  $("spots").replaceChildren(...values.map((v, i) => {
-    const bar = el("button", {
+  $("rows").replaceChildren(...state.people.map((name, i) => {
+    const mine = current.picks.filter((p) => p.position === i).map((p) => p.day.date).sort();
+    const row = el("button", {
       type: "button",
-      className: best.includes(i) ? "spot best" : "spot",
-      style: { "--c": color(i) },
-      title: `${state.people[i]}: ${count(nights[i], "night")}, ${count(points[i], "point")}`,
-      onclick: () => {
-        focusSpot = focusSpot === i ? null : i;
-        showAll();
-        drawSpots();
-        drawRows();
-        $("spots").children[i].focus();
-      },
+      className: best.includes(i) && best.length < n ? "row best" : "row",
+      onclick: () => { focusSpot = focusSpot === i ? null : i; showAll(); },
+      onmouseenter: () => point(i),
+      onmouseleave: () => point(null),
     },
-    el("em", { textContent: num(v) }),
-    el("i", { style: { height: `${(v / top) * 76}%` } }),
-    el("span", { textContent: i + 1 }));
-    bar.setAttribute("aria-label", `Spot ${i + 1}, ${bar.title}`);
-    bar.setAttribute("aria-pressed", focusSpot === i);
-    return bar;
+    el("b", { textContent: `${i + 1}. ${name}` }),
+    el("i", { style: { width: `${(values[i] / top) * 100}%` } }),
+    el("span", { textContent: `${count(points[i], "point")}, ${count(nights[i], "night")}` }),
+    el("small", { textContent: mine.map((d) => pretty(d, { month: "short", day: "numeric" })).join(", ") }));
+    row.dataset.spot = i;
+    return el("li", {}, row);
   }));
 }
 
 function drawFormats() {
   const byNights = current.rules.quota !== null;
   const measure = (r) => spread(byNights ? r.count : r.points);
-  const rows = Object.entries(current.results).map(([f, r]) => ({ name: LABELS[f], gap: measure(r) }));
+  const rows = Object.entries(current.results).map(([f, r]) => ({ f, name: LABELS[f], gap: measure(r) }));
   const low = Math.min(...rows.map((r) => r.gap));
   const winners = rows.filter((r) => r.gap === low).map((r) => r.name);
-  if (current.real) rows.push({ name: "Your sheet", gap: measure(current.real), real: true });
+  if (current.real) rows.push({ name: "What really happened", gap: measure(current.real) });
   const top = Math.max(...rows.map((r) => r.gap), 1);
 
-  $("fairTitle").textContent = winners.length === 4 ? "All four pick orders are equally fair here"
-    : winners.length === 1 ? `${winners[0]} is the fairest pick order here`
-      : `${list(winners)} tie for fairest here`;
-  $("fairText").textContent = `The bars show the gap between the heaviest and lightest load. Shorter is fairer.${
-    current.real ? " “Your sheet” scores the first name listed on each drafted night, usually the primary." : ""}`;
-  $("fair").replaceChildren(...rows.map((r) =>
-    el("div", { className: `fmt${r.real ? " real" : r.gap === low ? " fairest" : ""}` },
+  $("fairTitle").textContent = winners.length === 4 ? "All four pick orders are equally fair"
+    : winners.length === 1 ? `${winners[0]} is the fairest order` : `${list(winners)} tie for fairest`;
+  $("fairText").textContent = `Shorter is fairer: this is the difference between the heaviest and lightest load. Select one to try it.${
+    current.real ? " The last line scores the first name your sheet lists each night." : ""}`;
+  $("fair").replaceChildren(...rows.map((r) => {
+    const now = r.f === format();
+    const node = el(r.f ? "button" : "div", { className: `fmt${r.f ? "" : " real"}${now ? " now" : ""}` },
       el("b", { textContent: r.name }),
-      el("div", {}, el("i", { style: { width: `${(r.gap / top) * 100}%` } })),
-      el("span", { textContent: `${count(r.gap, byNights ? "night" : "point")} apart` }))));
+      el("i", { style: { width: `${(r.gap / top) * 100}%` } }),
+      el("span", { textContent: `${count(r.gap, byNights ? "night" : "point")} apart` }));
+    if (r.f) {
+      node.type = "button";
+      node.setAttribute("aria-pressed", now);
+      node.onclick = () => {
+        $("fmt").value = r.f;
+        update();
+        $("fair").querySelector(".now").focus();
+      };
+    }
+    return node;
+  }));
 }
 
-function drawRows() {
-  $("rows").replaceChildren(...state.people.map((name, i) => {
-    const nights = current.picks.filter((p) => p.position === i).map((p) => p.day.date).sort();
-    return el("tr", { className: i === focusSpot ? "on" : "" },
-      el("td", {}, el("span", { className: "chip", textContent: i + 1, style: { "--c": color(i) } })),
-      el("td", { textContent: name }),
-      el("td", { textContent: current.count[i] }),
-      el("td", { textContent: num(current.points[i]) }),
-      el("td", { textContent: nights.map((d) => pretty(d)).join(" · ") || "None" }));
-  }));
+/** Let a button say it worked, then go back to its label. */
+function confirmOn(button, message) {
+  const label = button.dataset.label ??= button.textContent;
+  button.textContent = message;
+  button.classList.add("done");
+  clearTimeout(button.timer);
+  button.timer = setTimeout(() => { button.textContent = label; button.classList.remove("done"); }, 1400);
 }
 
 // ---------- files ----------
@@ -391,7 +410,7 @@ $("file").onchange = (e) => openFile(e.target.files[0]);
 for (const type of ["dragover", "dragleave", "drop"]) {
   document.addEventListener(type, (e) => {
     e.preventDefault();
-    $("drop").classList.toggle("over", type === "dragover");
+    document.body.classList.toggle("over", type === "dragover");
     if (type === "drop") openFile(e.dataTransfer.files[0]);
   });
 }
@@ -408,7 +427,7 @@ $("unit").onchange = () => {
   $("prefer").value = byDays ? "easy" : "points";
   update();
 };
-for (const radio of document.querySelectorAll("[name=fmt]")) radio.onchange = () => { update(); play(); };
+$("fmt").onchange = () => { update(); play(); };
 
 $("play").onclick = () => (timer ? showAll() : play());
 $("scrub").oninput = (e) => { stop(); shown = Number(e.target.value); light(); };
@@ -416,10 +435,12 @@ $("scrub").oninput = (e) => { stop(); shown = Number(e.target.value); light(); }
 $("save").onclick = () => {
   const gaps = Object.entries(current.results).map(([f, r]) => [LABELS[f], spread(r.points), spread(r.count)]);
   download(writeResults(state.people, current, gaps, window.XLSX), "duty-results.xlsx");
+  confirmOn($("save"), "Saved");
 };
 $("template").onclick = () => {
   const days = Array.from({ length: 14 }, (_, i) => ({ date: addDays("2027-01-11", i), points: null }));
   download(writeTemplate(["RA 1", "RA 2", "RA 3"], days, window.XLSX), "duty-template.xlsx");
+  confirmOn($("template"), "Saved");
 };
 
 // ---------- settings dialog ----------
@@ -478,16 +499,31 @@ $("useOrder").onclick = () => {
   if (names.length) state.people = names;
   focusSpot = null;
   update();
+  toggleOrder(false);
+  $("bestTitle").scrollIntoView({ block: "center" });
 };
+
+function toggleOrder(show) {
+  $("order").hidden = !show;
+  $("editOrder").setAttribute("aria-expanded", show);
+  $("editOrder").textContent = show ? "Close" : "Enter this year's order";
+  if (show) $("names").focus();
+}
+$("editOrder").onclick = () => toggleOrder($("order").hidden);
 
 // ---------- one night ----------
 
 let editing = null;
-$("building").onclick = (e) => {
-  const win = e.target.closest(".win");
-  if (!win) return;
+$("roster").onmouseover = (e) => {
+  const p = picksByDate().get(e.target.dataset?.date);
+  point(p ? p.position : null);
+};
+$("roster").onmouseleave = () => point(null);
+$("roster").onclick = (e) => {
+  const night = e.target.closest(".night");
+  if (!night) return;
   showAll();
-  editing = win.dataset.date;
+  editing = night.dataset.date;
   const day = state.schedule.days.find((d) => d.date === editing), p = picksByDate().get(editing);
   $("nightTitle").textContent = pretty(editing, { weekday: "long", month: "long", day: "numeric" });
   $("nightText").textContent = [

@@ -6,136 +6,104 @@
 <title>Duty Math</title>
 <meta name="description" content="Upload a duty schedule and see which draft spot is best, which pick order is fairest, and who gets which nights.">
 <meta property="og:title" content="Duty Math">
-<meta property="og:description" content="Which duty draft spot is best? Upload your schedule and find out.">
+<meta property="og:description" content="Find the best spot in your duty draft.">
 <meta property="og:image" content="https://spikemendan.github.io/duty-math/screenshot.jpg">
-<meta name="theme-color" content="#0f4c55">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Gabarito:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="sky">
-  <nav>
-    <a class="brand" href="./"><img src="favicon.svg" alt="" width="34" height="34">Duty Math</a>
-    <a href="#verdict">Pick order</a>
-    <a href="#formats">Formats</a>
-    <a href="#people">Results</a>
-    <a href="https://github.com/SpikemenDan/duty-math">GitHub</a>
-  </nav>
-
-  <div class="stage">
-    <section class="panel" aria-label="Draft settings">
-      <h1>Who gets stuck with Halloween?</h1>
-      <p>Upload your duty schedule to see the best draft spots and the fairest pick order.</p>
-
-      <label class="drop" id="drop">
-        <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv">
-        <b>Choose an Excel file</b>
-        <span>or drop it here. It stays on your computer.</span>
-      </label>
-      <p id="status" role="status">Showing a made-up semester.</p>
-      <label id="sheetRow" hidden>Schedule <select id="sheet"></select></label>
-
-      <div class="row">
-        <label>RAs (n) <input type="number" id="n" min="1" max="60" inputmode="numeric"></label>
-        <label>Each needs <input type="number" id="need" min="1" max="200" step="any" inputmode="decimal"></label>
-        <label>Counted in
-          <select id="unit"><option value="each">days</option><option value="quota">points</option></select>
-        </label>
-      </div>
-
-      <fieldset class="seg">
-        <legend>Pick order</legend>
-        <label><input type="radio" name="fmt" value="snake" checked><span>Snake</span></label>
-        <label><input type="radio" name="fmt" value="straight"><span>Straight</span></label>
-        <label><input type="radio" name="fmt" value="3rr"><span>3rd-round flip</span></label>
-        <label><input type="radio" name="fmt" value="balanced"><span>Balanced</span></label>
-      </fieldset>
-
-      <label>On their turn, people take
-        <select id="prefer"><option value="easy">the easiest night left</option><option value="points">the night worth the most points</option></select>
-      </label>
-      <button type="button" id="more">Nights and points</button>
-    </section>
-
-    <section class="hall" aria-label="Duty nights">
-      <p id="now" class="now"></p>
-      <div class="scroll"><div class="building" id="building"></div></div>
-      <div class="play">
-        <button type="button" id="play">Replay draft</button>
-        <input type="range" id="scrub" min="0" aria-label="Picks shown">
-      </div>
-      <p class="hint">Each window is a night, and the number is the draft spot that took it. Select a window to change it.</p>
-    </section>
-  </div>
+<header>
+  <a href="./">Duty Math</a>
+  <a href="https://github.com/SpikemenDan/duty-math">GitHub</a>
 </header>
 
 <main>
-  <section class="band verdict" id="verdict">
-    <div class="order">
-      <label for="names">This year's pick order</label>
-      <textarea id="names" rows="9" aria-describedby="orderHint"></textarea>
-      <p id="orderHint">First pick on top, one name per line. Until you change it, this is just the order your sheet lists people.</p>
-      <button type="button" class="main" id="useOrder">Show who wins</button>
+  <h1>Find the best spot in your duty draft</h1>
+
+  <div class="open">
+    <label class="btn solid" id="drop">Open a schedule
+      <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv">
+    </label>
+    <label id="sheetRow" hidden><span class="sr">Schedule</span><select id="sheet"></select></label>
+    <p id="status" role="status">This is a made-up semester. Your Excel file stays on your computer.</p>
+  </div>
+
+  <p class="rule">
+    <input type="number" id="n" min="1" max="60" inputmode="numeric" aria-label="Number of RAs">
+    RAs pick in
+    <select id="fmt" aria-label="Pick order">
+      <option value="snake">snake</option>
+      <option value="straight">straight</option>
+      <option value="3rr">3rd-round flip</option>
+      <option value="balanced">balanced</option>
+    </select>
+    order, taking
+    <select id="prefer" aria-label="What people take on their turn">
+      <option value="easy">the easiest night left</option>
+      <option value="points">the most points left</option>
+    </select>
+    until each has
+    <input type="number" id="need" min="1" max="200" step="any" inputmode="decimal" aria-label="How much each RA needs">
+    <select id="unit" aria-label="Counted in"><option value="each">nights</option><option value="quota">points</option></select>
+  </p>
+
+  <section aria-label="Duty nights">
+    <div class="bar">
+      <p id="now"></p>
+      <button type="button" class="btn" id="play"><i aria-hidden="true"></i><span>Replay</span></button>
+      <button type="button" class="btn" id="more">Set hard nights</button>
     </div>
-    <div class="answer">
-      <h2 id="bestTitle"></h2>
-      <p id="bestText"></p>
-      <p id="warn" class="warn" hidden></p>
-      <div id="spots" class="spots"></div>
-    </div>
+    <div class="scroll"><div id="roster" class="roster"></div></div>
+    <input type="range" id="scrub" min="0" aria-label="Picks shown">
+    <p class="note">Stronger shading means a harder night. Striped ones were assigned ahead of time. Select a night to change it.</p>
   </section>
 
-  <section class="band formats" id="formats">
+  <section id="result">
+    <h2 id="bestTitle"></h2>
+    <p id="bestText"></p>
+    <p id="warn" hidden></p>
+    <div class="bar">
+      <button type="button" class="btn solid" id="editOrder" aria-expanded="false" aria-controls="order">Enter this year's order</button>
+      <button type="button" class="btn" id="save">Download as Excel</button>
+    </div>
+    <div id="order" hidden>
+      <label for="names">First pick on top, one name per line</label>
+      <textarea id="names" rows="10"></textarea>
+      <button type="button" class="btn solid" id="useOrder">Use this order</button>
+    </div>
+    <ol id="rows"></ol>
+  </section>
+
+  <section>
     <h2 id="fairTitle"></h2>
     <p id="fairText"></p>
-    <div id="fair" class="fair"></div>
-  </section>
-
-  <section class="band people" id="people">
-    <div class="head">
-      <h2>Who gets what</h2>
-      <button type="button" id="save">Download Excel results</button>
-    </div>
-    <div class="scroll"><table>
-      <thead><tr><th>Spot</th><th>RA</th><th>Days</th><th>Points</th><th>Nights</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table></div>
-  </section>
-
-  <section class="band how">
-    <h2>What the numbers mean</h2>
-    <dl>
-      <div><dt>Points</dt><dd>How hard a night is. A normal weeknight is 1, a Friday or Saturday is 2, and you set the rest.</dd></div>
-      <div><dt>Gap</dt><dd>The heaviest load minus the lightest. A gap of 0 means everyone carries the same.</dd></div>
-      <div><dt>Days or points</dt><dd>With days, everyone takes the same number of nights. With points, a hard night counts for more, so it can mean fewer nights.</dd></div>
-      <div><dt>The catch</dt><dd>This assumes everyone agrees on which nights are hard. Real people have birthdays, exams and favorite nights, so treat it as a guide.</dd></div>
-    </dl>
+    <div id="fair"></div>
   </section>
 </main>
 
-<footer class="band">
-  <p>Your file is read in your browser and is never uploaded.</p>
-  <p><button type="button" id="template">Download a blank template</button> <a href="https://github.com/SpikemenDan/duty-math">See the code on GitHub</a></p>
+<footer>
+  <p>Points say how hard a night is. The math assumes everyone agrees on that and picks accordingly, so treat it as a guide.</p>
+  <button type="button" class="btn" id="template">Get a blank template</button>
 </footer>
 
 <dialog id="settings" aria-labelledby="settingsTitle">
   <form method="dialog">
-    <h2 id="settingsTitle">Nights and points</h2>
+    <h2 id="settingsTitle">Hard nights</h2>
     <fieldset><legend>Nights in the draft, and points for each</legend><div id="weekdays"></div></fieldset>
     <fieldset class="ranges">
-      <legend>Make certain dates worth more</legend>
-      <div class="row">
+      <legend>Dates worth more, like Halloween</legend>
+      <div class="dates">
         <label>From <input type="date" id="from"></label>
         <label>To <input type="date" id="to"></label>
         <label>Points <input type="number" id="worth" min="0" max="50" step="any" value="4"></label>
       </div>
-      <button type="button" id="addRange">Set points</button>
+      <button type="button" class="btn" id="addRange">Add dates</button>
       <ul id="ranges"></ul>
     </fieldset>
-    <button class="main">Done</button>
+    <button class="btn solid">Done</button>
   </form>
 </dialog>
 
@@ -144,8 +112,8 @@
     <h2 id="nightTitle"></h2>
     <p id="nightText"></p>
     <label>Points <input type="number" id="nightPoints" min="0" max="50" step="any"></label>
-    <label class="check"><input type="checkbox" id="nightTaken"> Assigned ahead of time, so leave it out of the draft</label>
-    <button class="main">Done</button>
+    <label class="check"><input type="checkbox" id="nightTaken"> Assigned ahead of time</label>
+    <button class="btn solid">Done</button>
   </form>
 </dialog>
 
